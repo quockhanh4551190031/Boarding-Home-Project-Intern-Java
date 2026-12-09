@@ -56,8 +56,7 @@ public class PublicProfileService {
 
         List<PublicHouseItem> houses = List.of();
         if (landlord) {
-            houses = houseRepository.findByLandlordId(user.getId()).stream()
-                    .filter(h -> h.getStatus() == HouseStatus.ACTIVE)
+            houses = houseRepository.findByLandlordIdAndStatus(user.getId(), HouseStatus.ACTIVE).stream()
                     .map(this::toHouseItem)
                     .toList();
         }

@@ -2,6 +2,7 @@
 package tqkhanh.project.boardinghomeproject.repository;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import tqkhanh.project.boardinghomeproject.entity.BoardingHouse;
@@ -13,6 +14,9 @@ import java.util.Optional;
 
 public interface BoardingHouseRepository extends JpaRepository<BoardingHouse, Long> {
     List<BoardingHouse> findByLandlordId(Long landlordId);
+
+    @EntityGraph(attributePaths = "rooms")
+    List<BoardingHouse> findByLandlordIdAndStatus(Long landlordId, HouseStatus status);
 
     Optional<BoardingHouse> findByIdAndLandlordId(Long id, Long landlordId);
 

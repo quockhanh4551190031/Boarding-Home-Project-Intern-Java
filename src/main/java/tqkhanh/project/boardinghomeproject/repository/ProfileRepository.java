@@ -15,6 +15,8 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
 
     Optional<Profile> findByUserId(Long userId);
 
+    boolean existsByPhone(String phone);
+
     @Query("SELECT COUNT(p) > 0 FROM Profile p WHERE p.phone = :phone AND p.user.id <> :userId")
     boolean existsByPhoneAndUserIdNot(@Param("phone") String phone, @Param("userId") Long userId);
 

@@ -1,143 +1,197 @@
 package tqkhanh.project.boardinghomeproject.config;
 
-import tqkhanh.project.boardinghomeproject.entity.*;
-import tqkhanh.project.boardinghomeproject.repository.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import tqkhanh.project.boardinghomeproject.entity.AdministrativeUnit;
+import tqkhanh.project.boardinghomeproject.entity.Amenity;
+import tqkhanh.project.boardinghomeproject.entity.BoardingHouse;
+import tqkhanh.project.boardinghomeproject.entity.Profile;
+import tqkhanh.project.boardinghomeproject.entity.Role;
+import tqkhanh.project.boardinghomeproject.entity.Room;
+import tqkhanh.project.boardinghomeproject.entity.RoomImage;
+import tqkhanh.project.boardinghomeproject.entity.User;
+import tqkhanh.project.boardinghomeproject.repository.AdministrativeUnitRepository;
+import tqkhanh.project.boardinghomeproject.repository.AmenityRepository;
+import tqkhanh.project.boardinghomeproject.repository.BoardingHouseRepository;
+import tqkhanh.project.boardinghomeproject.repository.ProfileRepository;
+import tqkhanh.project.boardinghomeproject.repository.UserRepository;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
 
+    private static final String LEGACY_SEED_EMAIL = "danh-muc-ha-noi@boardinghome.invalid";
+    private static final String LANDLORD_EMAIL = "chu-tro-1@boardinghome.invalid";
+    private static final String LANDLORD_PHONE = "0789544971";
+    private static final List<String> DEFAULT_AMENITIES = List.of(
+            "Wifi", "Máy lạnh", "Gác lửng", "Giờ giấc tự do",
+            "Chỗ để xe", "Máy giặt chung", "Ban công", "Cửa sổ", "Nội thất cơ bản"
+    );
+
     private final AmenityRepository amenityRepository;
     private final UserRepository userRepository;
+    private final ProfileRepository profileRepository;
     private final PasswordEncoder passwordEncoder;
     private final BoardingHouseRepository houseRepository;
-    private final RoomRepository roomRepository;
     private final AdministrativeUnitRepository administrativeUnitRepository;
+    private final EntityManager entityManager;
+
+    @Value("${app.seed.vietnam-rentals:false}")
+    private boolean seedVietnamRentals;
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void run(String... args) {
-        seedAmenities();
-        seedHousesAndRooms();
-    }
-
-    private void seedAmenities() {
         if (amenityRepository.count() == 0) {
-            List<String> defaults = List.of(
-                    "Wifi", "Máy lạnh", "Gác lửng", "Giờ giấc tự do",
-                    "Chỗ để xe", "Máy giặt chung", "Ban công", "Cửa sổ", "Nội thất cơ bản"
-            );
-            defaults.forEach(name -> amenityRepository.save(Amenity.builder().name(name).build()));
+            amenityRepository.saveAll(DEFAULT_AMENITIES.stream()
+                    .map(name -> Amenity.builder().name(name).build())
+                    .toList());
         }
-    }
+        if (!seedVietnamRentals) return;
 
-    private void seedHousesAndRooms() {
-        if (roomRepository.count() > 0) return; // đã có dữ liệu thật, không ghi đè
+        User landlord = userRepository.findByEmail(LANDLORD_EMAIL).orElseGet(this::createLandlord);
+        entityManager.lock(landlord, LockModeType.PESSIMISTIC_WRITE);
+        seedAdministrativeUnits();
+        List<BoardingHouse> existingHouses = new ArrayList<>(houseRepository.findByLandlordId(landlord.getId()));
+        userRepository.findByEmail(LEGACY_SEED_EMAIL)
+                .ifPresent(legacy -> existingHouses.addAll(houseRepository.findByLandlordId(legacy.getId())));
 
-        List<Amenity> amenities = amenityRepository.findAll();
-        if (amenities.isEmpty()) return;
+        int added = 0;
+        for (VietnamRentalSeedData.House listing : VietnamRentalSeedData.HOUSES) {
+            VietnamRentalSeedData.Ward ward = listing.ward();
+            String address = String.join(", ", listing.streetAddress(), ward.name(), ward.province());
+            BoardingHouse existing = existingHouses.stream()
+                    .filter(house -> address.equals(house.getAddress()) || listing.name().equals(house.getName()))
+                    .findFirst()
+                    .orElse(null);
+            if (existing != null) {
+                existing.setLandlord(landlord);
+                backfillImages(existing, listing);
+                continue;
+            }
 
-        User landlord1 = getOrCreateLandlord("landlord1.demo@gmail.com", "Nguyễn Văn Chủ");
-        User landlord2 = getOrCreateLandlord("landlord2.demo@gmail.com", "Trần Thị Trọ");
-
-        seedHouse(landlord1, "Thành phố Hồ Chí Minh", "Nhà trọ Bình An",
-                10.7756, 106.7019, amenities, new Object[][]{
-                        {"Phòng đơn tiện nghi", 2500000, 18, 1, "Phòng nhỏ gọn, đầy đủ tiện nghi cơ bản, gần trường đại học"},
-                        {"Phòng đôi rộng rãi", 3800000, 28, 2, "Phòng rộng, có gác lửng, phù hợp ở ghép 2 người"},
-                        {"Phòng studio full nội thất", 5500000, 32, 2, "Nội thất đầy đủ, máy lạnh, tủ lạnh, máy giặt riêng"}
-                });
-
-        seedHouse(landlord1, "Thành phố Hà Nội", "Nhà trọ Hòa Bình",
-                21.0285, 105.8542, amenities, new Object[][]{
-                        {"Phòng trọ sinh viên", 2200000, 16, 1, "Gần các trường đại học lớn, an ninh tốt"},
-                        {"Phòng có ban công", 3200000, 22, 2, "View đẹp, thoáng mát, có ban công riêng"}
-                });
-
-        seedHouse(landlord2, "Thành phố Đà Nẵng", "Nhà trọ Sông Hàn",
-                16.0544, 108.2022, amenities, new Object[][]{
-                        {"Phòng gần biển", 3000000, 20, 2, "Cách biển Mỹ Khê 5 phút đi xe, thoáng mát"},
-                        {"Phòng cao cấp full nội thất", 4500000, 25, 2, "Đầy đủ nội thất cao cấp, an ninh 24/7"},
-                        {"Phòng tiết kiệm", 1800000, 14, 1, "Phù hợp sinh viên, giá rẻ, gần chợ"}
-                });
-    }
-
-    private User getOrCreateLandlord(String email, String name) {
-        return userRepository.findByEmail(email).orElseGet(() -> {
-            User user = User.builder()
-                    .email(email)
-                    .password(passwordEncoder.encode("123456"))
-                    .role(Role.LANDLORD)
+            BoardingHouse house = BoardingHouse.builder()
+                    .landlord(landlord)
+                    .name(listing.name())
+                    .address(address)
+                    .ward(ward.name())
+                    .city(ward.province())
+                    .latitude(BigDecimal.valueOf(listing.latitude()))
+                    .longitude(BigDecimal.valueOf(listing.longitude()))
+                    .description("Khu vực " + listing.locality()
+                            + ". Danh mục tham khảo, vị trí ghim gần đúng. Nguồn tin: " + listing.sourceUrl())
                     .build();
-            return userRepository.save(user);
-        });
+            for (VietnamRentalSeedData.Listing roomListing : listing.rooms()) {
+                house.getRooms().add(createRoom(house, listing, roomListing));
+            }
+            houseRepository.save(house);
+            added++;
+        }
+        log.info("Đã bổ sung {} tòa nhà vào danh mục thuê tham khảo", added);
     }
 
-    private void seedHouse(User landlord, String province, String houseName,
-                           double baseLat, double baseLng, List<Amenity> amenities,
-                           Object[][] roomData) {
-
-        List<AdministrativeUnit> wardsInProvince = administrativeUnitRepository.findAll().stream()
-                .filter(u -> u.getProvince().equals(province))
-                .toList();
-
-        if (wardsInProvince.isEmpty()) return; // chưa seed bảng administrative_units, bỏ qua
-
-        String ward = wardsInProvince.get(new Random().nextInt(wardsInProvince.size())).getName();
-
-        BoardingHouse house = BoardingHouse.builder()
-                .landlord(landlord)
-                .name(houseName)
-                .address("123 Đường Demo, " + ward)
-                .ward(ward)
-                .city(province)
-                .latitude(BigDecimal.valueOf(baseLat))
-                .longitude(BigDecimal.valueOf(baseLng))
-                .description("Nhà trọ demo dùng để test dữ liệu frontend")
-                .status(HouseStatus.ACTIVE)
+    private User createLandlord() {
+        if (profileRepository.existsByPhone(LANDLORD_PHONE)) {
+            throw new IllegalStateException("Số điện thoại của chủ trọ mẫu đã thuộc về tài khoản khác");
+        }
+        User landlord = User.builder()
+                .email(LANDLORD_EMAIL)
+                .password(passwordEncoder.encode(UUID.randomUUID().toString()))
+                .role(Role.LANDLORD)
+                .profileCompleted(true)
                 .build();
+        landlord.setProfile(Profile.builder()
+                .user(landlord)
+                .fullName("Chủ trọ 1")
+                .phone(LANDLORD_PHONE)
+                .bio("Tài khoản quản lý nhà trọ mẫu trên BoardingHome.")
+                .build());
+        return userRepository.save(landlord);
+    }
 
-        houseRepository.save(house);
-
-        for (Object[] r : roomData) {
-            Room room = Room.builder()
-                    .house(house)
-                    .title((String) r[0])
-                    .price(BigDecimal.valueOf((int) r[1]))
-                    .area(BigDecimal.valueOf((int) r[2]))
-                    .maxOccupants((int) r[3])
-                    .description((String) r[4])
-                    .status(RoomStatus.AVAILABLE)
-                    .amenities(pickRandomAmenities(amenities))
-                    .build();
-
-            List<RoomImage> images = List.of(
-                    RoomImage.builder()
-                            .imageUrl("https://picsum.photos/seed/" + Math.abs(room.getTitle().hashCode()) + "a/640/480")
-                            .thumbnail(true)
-                            .room(room)
-                            .build(),
-                    RoomImage.builder()
-                            .imageUrl("https://picsum.photos/seed/" + Math.abs(room.getTitle().hashCode()) + "b/640/480")
-                            .thumbnail(false)
-                            .room(room)
-                            .build()
-            );
-            room.setImages(new ArrayList<>(images));
-
-            roomRepository.save(room);
+    private void backfillImages(BoardingHouse house, VietnamRentalSeedData.House listing) {
+        for (VietnamRentalSeedData.Listing roomListing : listing.rooms()) {
+            String sourceId = " · #" + roomListing.sourceId();
+            house.getRooms().stream()
+                    .filter(room -> room.getTitle().endsWith(sourceId))
+                    .findFirst()
+                    .ifPresent(room -> addSeedImages(room, listing, roomListing));
         }
     }
 
-    private Set<Amenity> pickRandomAmenities(List<Amenity> amenities) {
-        List<Amenity> shuffled = new ArrayList<>(amenities);
-        Collections.shuffle(shuffled);
-        int count = 2 + new Random().nextInt(3); // 2-4 tiện ích ngẫu nhiên
-        return new HashSet<>(shuffled.subList(0, Math.min(count, shuffled.size())));
+    private void seedAdministrativeUnits() {
+        Set<String> existingCodes = administrativeUnitRepository.findAll().stream()
+                .map(AdministrativeUnit::getCode)
+                .collect(Collectors.toSet());
+        for (VietnamRentalSeedData.Ward ward : VietnamRentalSeedData.WARDS) {
+            if (!existingCodes.contains(ward.code())
+                    && !administrativeUnitRepository.existsByNameAndProvince(ward.name(), ward.province())) {
+                administrativeUnitRepository.save(new AdministrativeUnit(null, ward.code(), ward.name(), ward.province()));
+            }
+        }
+    }
+
+    private Room createRoom(BoardingHouse house, VietnamRentalSeedData.House listing,
+                            VietnamRentalSeedData.Listing roomListing) {
+        String layout = roomListing.bedrooms() == 0
+                ? "Studio"
+                : "Căn hộ " + roomListing.bedrooms() + " phòng ngủ";
+        BigDecimal area = BigDecimal.valueOf(roomListing.area()).stripTrailingZeros();
+        String bathroomInfo = roomListing.bathrooms() == 0 ? "" : ", " + roomListing.bathrooms() + " phòng tắm";
+        String priceInfo = roomListing.usdPerMonth() == null ? ""
+                : " Giá nguồn %d USD/tháng, quy đổi theo tỷ giá mẫu 26.000 VND/USD.".formatted(roomListing.usdPerMonth());
+        String source = roomListing.sourceUrl() == null ? listing.sourceUrl() : roomListing.sourceUrl();
+        String photoInfo = roomListing.photoUrl() == null ? "Ảnh đại diện của tòa hoặc của một căn đã đăng."
+                : "Ảnh theo tin đăng của căn.";
+        Room room = Room.builder()
+                .house(house)
+                .title(layout + " · " + area.toPlainString() + " m² · #" + roomListing.sourceId())
+                .price(BigDecimal.valueOf(roomListing.vndPerMonth()))
+                .area(area)
+                .maxOccupants(Math.max(2, roomListing.bedrooms() * 2))
+                .description("""
+                        %s, diện tích %s m²%s.%s
+                        %s Giá và sức chứa dùng để tham khảo.
+                        Nguồn (mã tin %d): %s
+                        """.formatted(layout, area.toPlainString(), bathroomInfo, priceInfo,
+                        photoInfo, roomListing.sourceId(), source).strip())
+                .build();
+        addSeedImages(room, listing, roomListing);
+        return room;
+    }
+
+    private void addSeedImages(Room room, VietnamRentalSeedData.House house, VietnamRentalSeedData.Listing listing) {
+        Set<String> existingUrls = room.getImages().stream()
+                .map(RoomImage::getImageUrl)
+                .collect(Collectors.toSet());
+        List<String> seedUrls = listing.photoUrl() == null
+                ? List.of(house.photoUrl(), house.additionalPhotoUrl())
+                : List.of(listing.photoUrl(), listing.additionalPhotoUrl());
+        for (String url : seedUrls) {
+            if (existingUrls.size() >= 2) break;
+            if (existingUrls.add(url)) {
+                room.getImages().add(RoomImage.builder()
+                        .room(room)
+                        .imageUrl(url)
+                        .thumbnail(room.getImages().isEmpty())
+                        .build());
+            }
+        }
     }
 }

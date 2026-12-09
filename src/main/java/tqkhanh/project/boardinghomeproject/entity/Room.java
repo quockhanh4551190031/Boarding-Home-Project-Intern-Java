@@ -2,6 +2,7 @@ package tqkhanh.project.boardinghomeproject.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -67,6 +68,7 @@ public class Room {
     private Set<Amenity> amenities = new HashSet<>();
 
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 32)
     @Builder.Default
     private List<RoomImage> images = new ArrayList<>();
 
