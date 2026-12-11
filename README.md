@@ -1,56 +1,100 @@
-# THIS IS BACKEND
-## GOES TO [FRONTEND](https://github.com/quockhanh4551190031/Boarding-Home-Project-Intern-React-Frontend)
+# BoardingHome Backend
 
-### Run command in Terminal
-```
-./mvnw spring-boot:run
+API Spring Boot cho ứng dụng tìm nhà trọ. Backend xử lý đăng ký, đăng nhập, tìm kiếm nhà trọ, quản lý phòng, đặt lịch xem phòng và nhắn tin. [Mã nguồn frontend](https://github.com/quockhanh4551190031/Boarding-Home-Project-Intern-React-Frontend)
+
+## Chạy trên máy
+
+Cần Java 21 trở lên. Sau khi cấu hình cơ sở dữ liệu, chạy lệnh sau từ thư mục backend.
+
+```powershell
+.\mvnw.cmd spring-boot:run
 ```
 
-### Environment Configuration
+Trên macOS hoặc Linux, dùng `./mvnw spring-boot:run`. API mặc định ở `http://localhost:8080/api/v1`.
 
-src/main/resources/application.properties
+## Cấu hình ứng dụng
+
+Tạo tệp `src/main/resources/application.properties` trên máy. Git đã bỏ qua tệp này. Thay các giá trị mẫu bằng thông tin của môi trường đang dùng.
+
+```properties
+spring.application.name=BoardingHomeProject
+server.port=8080
+jwt.secret=<Khoa_bi_mat_JWT_it_nhat_32_byte>
+jwt.access-token-expiration=900000
+jwt.refresh-token-expiration=604800000
+gemini.api.key=<Khoa_API_Gemini>
+file.upload-dir=uploads/rooms
+spring.servlet.multipart.max-file-size=5MB
+spring.servlet.multipart.max-request-size=5MB
 ```
-spring.application.name=<Your Application Name>
-server.port=<Your Port>
-# ===== Datasource =====
-spring.datasource.url=<Your mysql datasource url>boarding_home_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true
-spring.datasource.username=<Your DB username>
-spring.datasource.password=<Your DB password>
+
+Thời hạn JWT tính bằng mili giây. Khi triển khai, có thể dùng các biến môi trường `JWT_SECRET`, `JWT_ACCESS_TOKEN_EXPIRATION`, `JWT_REFRESH_TOKEN_EXPIRATION`, `GEMINI_API_KEY` và `FILE_UPLOAD_DIR`.
+
+### PostgreSQL trên Supabase
+
+Trong Supabase Dashboard, mở **Connect → Session pooler** để lấy host, port, tên cơ sở dữ liệu và tên người dùng JDBC. Profile `supabase` mặc định dùng cổng `5432`, cơ sở dữ liệu `postgres` và yêu cầu TLS. [Hướng dẫn kết nối PostgreSQL của Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres)
+
+Để khởi động bằng một lệnh trên máy cá nhân, lưu cấu hình JDBC vào một tệp `supabase.properties` ngoài repository, ở nơi chỉ người được phép có thể đọc.
+
+```properties
+SUPABASE_DB_HOST=<Host_tu_Supabase>
+SUPABASE_DB_PORT=5432
+SUPABASE_DB_NAME=postgres
+SUPABASE_DB_USERNAME=<Nguoi_dung_JDBC>
+SUPABASE_DB_PASSWORD=<Mat_khau_co_so_du_lieu>
+```
+
+Thêm hai dòng sau vào `application.properties` cục bộ và thay đường dẫn ví dụ bằng đường dẫn tới tệp vừa tạo.
+
+```properties
+spring.profiles.active=supabase
+spring.config.import=file:///C:/Users/<ten-tai-khoan>/.boardinghome/supabase.properties
+```
+
+Khi cung cấp cấu hình bằng biến môi trường, dùng `SPRING_PROFILES_ACTIVE=supabase` và các biến `SUPABASE_DB_*` nêu trên.
+
+Profile mặc định dùng `update` để tạo schema `boardinghome` và các bảng ứng dụng. Với schema đã chuẩn bị, đặt `SUPABASE_DB_DDL_AUTO=validate` để chỉ kiểm tra cấu trúc khi khởi động. Có thể đặt `SUPABASE_DB_SSL_MODE=verify-full` và `SUPABASE_DB_SSL_ROOT_CERT` để xác minh chứng chỉ máy chủ. [Cấu hình TLS của Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl)
+
+Đặt `APP_SEED_VIETNAM_RENTALS=true` khi cần nạp 20 nhà trọ và 100 phòng mẫu vào cơ sở dữ liệu thử nghiệm. Việc chuyển bản ghi MariaDB và tệp ảnh đã tải lên cần thực hiện riêng.
+
+### MariaDB cục bộ
+
+Khi dùng MariaDB, bỏ dòng kích hoạt và dòng import Supabase rồi điền cấu hình sau vào `application.properties`. Tạo cơ sở dữ liệu `boarding_home_db` trước khi chạy.
+
+```properties
+spring.datasource.url=jdbc:mariadb://localhost:3306/boarding_home_db
+spring.datasource.username=<Nguoi_dung_MariaDB>
+spring.datasource.password=<Mat_khau_MariaDB>
 spring.datasource.driver-class-name=org.mariadb.jdbc.Driver
-# ===== JPA / Hibernate =====
 spring.jpa.hibernate.ddl-auto=update
 spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
 spring.jpa.open-in-view=false
 spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MariaDBDialect
-# ===== JWT =====
-jwt.secret=<Your JWT Secret Key 256-bit/32 byte HS256>
-jwt.access-token-expiration=900000
-jwt.refresh-token-expiration=604800000
-# ==== GEMINI API ====
-gemini.api.key=<Your Gemini API Key>
+```
+
+### Tuỳ chỉnh theo môi trường
+
+```properties
+# Mô hình chatbot
 gemini.api.model=gemini-3-flash-preview
-# ==== Upload image files ====
-file.upload-dir=uploads/rooms
-spring.servlet.multipart.max-file-size=5MB
-spring.servlet.multipart.max-request-size=5MB
-# ==== Review ====
+# Giới hạn đánh giá
 review.rate-limit.max-per-hour=2
 review.min-account-age-minutes=0
-# == Correctly retrieves client IP addresses behind proxies (Render, Nginx, etc.) and generates HTTPS image URLs. ==
+# Đọc thông tin chuyển tiếp khi chạy sau proxy
 server.forward-headers-strategy=native
-# == Login, Register Limit (Set 0 to disable rules) ==
+# Giới hạn đăng nhập và đăng ký
 auth.login.max-failures-per-account-ip=5
 auth.login.max-failures-per-account=20
 auth.login.max-failures-per-ip=30
 auth.login.lock-minutes=15
 auth.register.max-per-ip-per-hour=20
-# ==== Chatbot limit ====
+# Giới hạn chatbot
 chatbot.limit.per-minute=6
 chatbot.limit.guest-per-day=30
 chatbot.limit.user-per-day=80
 chatbot.limit.global-per-day=100
-# == Room Viewing Schedule (Set to 0 to Disable Quantity Limits) ==
+# Giới hạn lịch xem phòng
 app.timezone=Asia/Ho_Chi_Minh
 viewing.min-lead-minutes=60
 viewing.max-days-ahead=30
@@ -58,29 +102,6 @@ viewing.max-pending-per-tenant=5
 viewing.max-per-day-per-tenant=10
 ```
 
-## PostgreSQL trên Supabase
+## Quy tắc mật khẩu đăng ký
 
-Backend có profile `supabase`. React tiếp tục gọi API Spring Boot và Spring Boot dùng JDBC để truy cập PostgreSQL. Đăng nhập vẫn dùng Spring Security và JWT của dự án.
-
-1. Mở project trong Supabase Dashboard, chọn **Connect → Session pooler** và lấy **Host**, **Port**, **Database** và **User**. Session pooler dùng cổng `5432` và tương thích mạng IPv4. User có dạng `postgres.<project-ref>`. Kết nối **Direct** cũng dùng được trên mạng hỗ trợ IPv6, với host và user tương ứng từ Dashboard. [Hướng dẫn kết nối PostgreSQL của Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres)
-2. Đặt biến môi trường trong phiên PowerShell 7 dùng để chạy backend hoặc trong Run Configuration của IDE. Giá trị trong ví dụ cần thay bằng thông tin của project. Nhập mật khẩu database tại chỗ.
-
-   ```powershell
-   $env:SPRING_PROFILES_ACTIVE = 'supabase'
-   $env:SUPABASE_DB_HOST = '<host từ Connect>'
-   $env:SUPABASE_DB_USERNAME = '<user từ Connect>'
-   $env:SUPABASE_DB_PASSWORD = Read-Host -Prompt 'Supabase database password' -MaskInput
-   ```
-
-   `SUPABASE_DB_PORT` mặc định là `5432`, `SUPABASE_DB_NAME` mặc định là `postgres`. Để xác minh chứng chỉ máy chủ, tải CA từ Database Settings, đặt `SUPABASE_DB_SSL_MODE=verify-full` và `SUPABASE_DB_SSL_ROOT_CERT` trỏ đến tệp CA. Profile mặc định yêu cầu TLS. [Cấu hình SSL của Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl)
-
-3. Dùng cấu hình JWT, Gemini và upload hiện có trong `src/main/resources/application.properties`. Với bản checkout mới, có thể đặt các biến môi trường Spring `JWT_SECRET`, `JWT_ACCESS_TOKEN_EXPIRATION`, `JWT_REFRESH_TOKEN_EXPIRATION`, `GEMINI_API_KEY` và `FILE_UPLOAD_DIR`. Hai giá trị thời hạn token tính bằng mili giây.
-4. Khởi động backend bằng Java 21 khi sẵn sàng ghi vào database.
-
-   ```powershell
-   .\mvnw.cmd spring-boot:run
-   ```
-
-Lần khởi động đầu, Hibernate mặc định dùng `update` để tạo schema `boardinghome` và các bảng ứng dụng. Khi đã quản lý thay đổi schema bằng migration, đặt `SUPABASE_DB_DDL_AUTO=validate` để backend kiểm tra schema khi khởi động. Schema `boardinghome` dùng riêng cho JDBC. Nếu chỉ dùng JDBC, có thể tắt Data API trong dashboard hoặc giữ schema ứng dụng ngoài danh sách schema công khai. [Bảo mật Data API](https://supabase.com/docs/guides/api/securing-your-api)
-
-Profile này chuẩn bị schema PostgreSQL mới. Nếu cần chuyển các bản ghi hiện có từ MariaDB, việc nhập dữ liệu cần thực hiện riêng để giữ ID, khóa ngoại, mật khẩu đã băm và đặt lại bộ đếm ID. Nếu dùng danh mục mẫu, chỉ bật `APP_SEED_VIETNAM_RENTALS=true` sau khi xác nhận đang kết nối đúng database. Các ảnh upload cục bộ cần chuyển riêng khi triển khai sang máy khác.
+`POST /api/v1/auth/register` yêu cầu mật khẩu dài từ 6 đến 72 ký tự và có ít nhất một chữ hoa, một chữ thường, một ký tự đặc biệt và một chữ số. Khoảng trắng không được tính là ký tự đặc biệt. Nếu mật khẩu thiếu tiêu chí, API trả về HTTP `400` kèm thông báo. Quy tắc này áp dụng khi tạo tài khoản mới.
