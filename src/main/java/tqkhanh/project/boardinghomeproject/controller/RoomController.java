@@ -7,10 +7,12 @@ import tqkhanh.project.boardinghomeproject.service.RoomService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -74,6 +76,16 @@ public class RoomController {
             @PathVariable Long id,
             @Valid @RequestBody RoomImageRequest request) {
         return ResponseEntity.ok(roomService.addImage(landlord, id, request));
+    }
+
+    @PostMapping(value = "/{id}/images/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('LANDLORD')")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<RoomImageResponse> uploadImage(
+            @AuthenticationPrincipal User landlord,
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(roomService.uploadImage(landlord, id, file));
     }
 
     @DeleteMapping("/{id}/images/{imageId}")

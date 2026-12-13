@@ -57,6 +57,17 @@ Profile mặc định dùng `update` để tạo schema `boardinghome` và các 
 
 Đặt `APP_SEED_VIETNAM_RENTALS=true` khi cần nạp 20 nhà trọ và 100 phòng mẫu vào cơ sở dữ liệu thử nghiệm. Việc chuyển bản ghi MariaDB và tệp ảnh đã tải lên cần thực hiện riêng.
 
+### Supabase Storage cho ảnh tải lên
+
+Tạo bucket công khai `boardinghome-images` để hiển thị ảnh nhà trọ. Giới hạn mỗi tệp là 5 MB và chấp nhận JPG, PNG, WebP, GIF, AVIF. Backend dùng khóa bí mật để ghi và xóa ảnh. Đặt các biến này trong môi trường backend, ví dụ dưới mục Environment trên Render.
+
+```dotenv
+SUPABASE_STORAGE_URL=https://<project-ref>.supabase.co
+SUPABASE_STORAGE_SECRET_KEY=<khoa-sb_secret-cua-project>
+```
+
+Có thể đặt `SUPABASE_STORAGE_BUCKET` khi dùng bucket khác. Giữ khóa bí mật trong cấu hình backend. Khi hai biến trên để trống, backend dùng thư mục `file.upload-dir` cục bộ.
+
 ### MariaDB cục bộ
 
 Khi dùng MariaDB, bỏ dòng kích hoạt và dòng import Supabase rồi điền cấu hình sau vào `application.properties`. Tạo cơ sở dữ liệu `boarding_home_db` trước khi chạy.

@@ -8,8 +8,12 @@ import tqkhanh.project.boardinghomeproject.exception.ForbiddenActionException;
 import tqkhanh.project.boardinghomeproject.exception.ResourceNotFoundException;
 import tqkhanh.project.boardinghomeproject.repository.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 import tqkhanh.project.boardinghomeproject.specification.RoomSpecifications;
 
 import java.util.stream.Collectors;
@@ -22,12 +26,14 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RoomService {
 
     private final RoomRepository roomRepository;
     private final BoardingHouseRepository houseRepository;
     private final AmenityRepository amenityRepository;
     private final RoomImageRepository roomImageRepository;
+    private final ImageStorage imageStorage;
 
     @Transactional
     public RoomResponse create(User landlord, RoomRequest request) {
@@ -113,11 +119,37 @@ public class RoomService {
     @Transactional
     public RoomImageResponse addImage(User landlord, Long roomId, RoomImageRequest request) {
         Room room = getOwnedRoomOrThrow(landlord.getId(), roomId);
+        if (imageStorage.isManagedRoomImage(request.imageUrl())) {
+            throw new IllegalArgumentException("Ảnh tải lên của phòng cần được thêm qua chức năng Tải từ máy");
+        }
+        return saveImage(room, request.imageUrl(), request.thumbnail());
+    }
 
+    @Transactional
+    public RoomImageResponse uploadImage(User landlord, Long roomId, MultipartFile file) {
+        Room room = getOwnedRoomOrThrow(landlord.getId(), roomId);
+        boolean thumbnail = room.getImages().isEmpty();
+        String imageUrl = imageStorage.uploadRoomImage(file, roomId);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    try {
+                        imageStorage.deleteRoomImage(roomId, imageUrl);
+                    } catch (RuntimeException error) {
+                        log.warn("Không dọn được ảnh chưa lưu cho phòng {}", roomId);
+                    }
+                }
+            }
+        });
+        return saveImage(room, imageUrl, thumbnail);
+    }
+
+    private RoomImageResponse saveImage(Room room, String imageUrl, boolean thumbnail) {
         RoomImage image = RoomImage.builder()
                 .room(room)
-                .imageUrl(request.imageUrl())
-                .thumbnail(request.thumbnail())
+                .imageUrl(imageUrl)
+                .thumbnail(thumbnail)
                 .build();
 
         roomImageRepository.save(image);
@@ -142,6 +174,8 @@ public class RoomService {
         if (wasThumbnail && !room.getImages().isEmpty()) {
             room.getImages().get(0).setThumbnail(true);
         }
+        roomImageRepository.flush();
+        imageStorage.deleteRoomImage(roomId, image.getImageUrl());
     }
 
     private Room getOwnedRoomOrThrow(Long landlordId, Long roomId) {
